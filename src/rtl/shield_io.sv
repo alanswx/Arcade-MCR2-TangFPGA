@@ -23,9 +23,12 @@
 // and IN_DATA carries an FPGA pull-up, so a console with no shield fitted
 // reads all-ones: every port idle, cabinet mode off.
 module shield_io #(
-    parameter integer HALF = 16      // clk cycles per half shift-clock:
+    parameter integer HALF = 16,     // clk cycles per half shift-clock:
                                      // 40 MHz / 32 = 1.25 MHz, inside the
                                      // spec's <= 2 MHz chain budget
+    parameter integer STABLE = 3     // consecutive identical scans a byte
+                                     // needs before it is published
+                                     // (1 = no filter). See "Scan filter".
 ) (
     input             clk,
     input             rst,
@@ -110,6 +113,41 @@ function [7:0] rev8(input [7:0] v);
     rev8 = {v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7]};
 endfunction
 
+// ---- Scan filter (added 2026-11-30, Mitch: "Tron spinner seemed jumpy") ----
+// A byte is published only after STABLE consecutive scans read it
+// identically. Without this, one bad scan went straight to the game:
+//  * the harness lines have 4.7k pull-ups and NO filter caps, run through a
+//    cabinet next to a CRT, so a noise spike on one scan is plausible;
+//  * the dial buses (Tron, Kick, Wacko, DoT ...) are an angle-encoder
+//    board's COUNTER outputs, sampled asynchronously - a '165 load that lands
+//    while the counter's bits are changing captures a torn value (e.g.
+//    0x0F->0x10 read as 0x1F or 0x00).
+// Tron computes aim from the frame-to-frame DELTA of IP1, so one torn read
+// is a visible jump and the next good read jumps back. The real SSIO has the
+// same race, but at 25 kHz we sample far more often than the game reads, so
+// requiring agreement costs nothing: STABLE=3 is ~120 us of latency, while a
+// fast-spun encoder changes no more than every ~1 ms and the game polls once
+// per 16.7 ms frame. Buttons get the same debounce for free.
+wire [7:0] raw [0:5];
+assign raw[0] = sr[47:40];   // SW2
+assign raw[1] = sr[39:32];   // SW1
+assign raw[2] = sr[31:24];   // IP4
+assign raw[3] = sr[23:16];   // IP2
+assign raw[4] = sr[15:8];    // IP1
+assign raw[5] = sr[7:0];     // IP0 (bit-reversed on publish)
+reg  [7:0] prev [0:5];
+reg  [$clog2(STABLE+1)-1:0] stab [0:5];
+wire [5:0] pub;
+genvar g;
+generate for (g = 0; g < 6; g = g + 1) begin : g_pub
+    // this scan agrees with the last STABLE-1 (STABLE=1: always publish)
+    assign pub[g] = (STABLE <= 1) ||
+                    (raw[g] == prev[g] && stab[g] >= STABLE - 2);
+end endgenerate
+integer b;
+initial for (b = 0; b < 6; b = b + 1) begin prev[b] = 8'hFF; stab[b] = 0; end
+wire scan_done = step && loadp && !half && !rst;
+
 always @(posedge clk) begin
     scan_tick_r <= 1'b0;
     if (rst) begin
@@ -158,15 +196,23 @@ always @(posedge clk) begin
         end
     end
 
-    // Publish a completed scan (sr is complete on the step after bit 47's
-    // sample; loadp has just gone high and nothing shifts until bit 0).
-    if (step && loadp && !half && !rst) begin
-        sw2_r <= sr[47:40];
-        sw1_r <= sr[39:32];
-        ip4_r <= sr[31:24];
-        ip2_r <= sr[23:16];
-        ip1_r <= sr[15:8];
-        ip0_r <= rev8(sr[7:0]);
+    // A scan is complete on the step after bit 47's sample (loadp has just
+    // gone high and nothing shifts until bit 0); scan_done marks it.
+    if (scan_done) begin
+        for (b = 0; b < 6; b = b + 1) begin
+            if (raw[b] == prev[b]) begin
+                if (stab[b] != STABLE - 1) stab[b] <= stab[b] + 1'b1;
+            end else begin
+                prev[b] <= raw[b];
+                stab[b] <= 0;
+            end
+        end
+        if (pub[0]) sw2_r <= raw[0];
+        if (pub[1]) sw1_r <= raw[1];
+        if (pub[2]) ip4_r <= raw[2];
+        if (pub[3]) ip2_r <= raw[3];
+        if (pub[4]) ip1_r <= raw[4];
+        if (pub[5]) ip0_r <= rev8(raw[5]);
         scan_tick_r <= 1'b1;
     end
 end

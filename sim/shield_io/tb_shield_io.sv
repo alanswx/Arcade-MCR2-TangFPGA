@@ -50,7 +50,10 @@ end
 always @(posedge out_latch) begin q8 <= s8; q9 <= s9; end
 wire [15:0] outs = {q9, q8};
 
-shield_io dut (.clk(clk), .rst(rst),
+`ifndef STABLE
+`define STABLE 3
+`endif
+shield_io #(.STABLE(`STABLE)) dut (.clk(clk), .rst(rst),
     .in_clk(in_clk), .in_load_n(in_load_n), .in_data(in_data),
     .out_clk(out_clk), .out_data(out_data), .out_latch(out_latch),
     .out_clear_n(out_clear_n), .out_en_n(out_en_n), .out_bits(out_bits),
@@ -74,15 +77,33 @@ initial begin
     for (t = 0; t < 20; t = t + 1) begin
         j4_ip0 = $random; j4_ip1 = $random; j5 = $random; j6 = $random;
         s1 = $random; s2 = $random; out_bits = $random;
-        scans(3);   // one scan to sample, one to publish, one for the '595 latch
+        scans(5);   // STABLE(3) agreeing scans to publish, +1 alignment, +1 for the '595 latch
         check(ip0, j4_ip0, "ip0"); check(ip1, j4_ip1, "ip1");
         check(ip2, j5, "ip2");     check(ip4, j6, "ip4");
         check(sw1, s1, "sw1");     check(sw2, s2, "sw2");
         if (outs !== out_bits) begin errs++; $display("FAIL outs %04h exp %04h", outs, out_bits); end
     end
+    // Scan filter: a ONE-scan glitch on the dial bus must never be published
+    // (the Tron jumpy-spinner fix). Settle, then flip IP1 for exactly one load.
+    j4_ip1 = 8'h0F; scans(5); check(ip1, 8'h0F, "settle");
+    @(negedge in_load_n); @(posedge in_load_n);      // this load sampled 0x0F
+    @(posedge clk) j4_ip1 = 8'h1F;                     // torn 0x0F->0x10 read
+    @(negedge in_load_n); @(posedge in_load_n);
+    @(posedge clk) j4_ip1 = 8'h10;                     // counter settles
+    begin : watch integer k; for (k = 0; k < 8; k = k + 1) begin
+        @(posedge scan_tick); #1;
+        if (ip1 !== 8'h0F && ip1 !== 8'h10) begin errs++; $display("FAIL glitch leaked: ip1=%02h", ip1); end
+    end end
+    check(ip1, 8'h10, "after glitch");
+    // a value that keeps changing every scan is never published (held)
+    begin : churn integer k; for (k = 0; k < 6; k = k + 1) begin
+        @(negedge in_load_n); @(posedge in_load_n); @(posedge clk) j4_ip1 = 8'h20 + k;
+    end end
+    if (ip1 !== 8'h10) begin errs++; $display("FAIL churn published %02h", ip1); end
+    scans(5); check(ip1, 8'h25, "after churn");
     if (out_en_n !== 1'b0) begin errs++; $display("FAIL OE never enabled"); end
     if (out_clear_n !== 1'b1) begin errs++; $display("FAIL SRCLR not high"); end
-    if (errs == 0) $display("PASS shield_io: 20 random vectors, all six bytes + 16 outputs");
+    if (errs == 0) $display("PASS shield_io: 20 random vectors, all six bytes + 16 outputs, glitch filter");
     else $display("%0d errors", errs);
     $finish;
 end

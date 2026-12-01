@@ -94,7 +94,16 @@ filter caps (Mitch removed them, see the 08-27 re-check).
 | U7 | **SW2** | DIP positions 1–8, closed = 0 | pos 1 → A |
 
 SSIO bit k of every port is the connector's k-th data line, idle = 1, so
-`shield_io` hands the cores raw SSIO bytes. The per-game meaning lives in
+`shield_io` hands the cores raw SSIO bytes.
+
+**Scan filter (2026-11-30).** Each byte is published only after 3 consecutive
+scans agree (`STABLE`, ~120 us). Added after Mitch saw a jumpy Tron spinner
+on the cabinet. The dial buses are encoder-board counter outputs sampled
+asynchronously, and the lines have no filter caps, so a single torn or noisy
+scan used to go straight to IP1. Tron aims from the frame-to-frame delta, so
+that one bad scan showed as a jump. If a dial still jumps with the filter in,
+check whether it moves in steps of 2^n (a bit stuck or swapped: watch beacon
+slot E9 while turning slowly) rather than suspecting the filter. The per-game meaning lives in
 the cores and in `docs/MCR Series Pinouts.html`.
 
 ### Output chain: two 74HC595s → ULN2803s
