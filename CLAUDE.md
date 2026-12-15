@@ -537,6 +537,12 @@ code is still 0. The 15 zips it wants are listed in `tools/merge_roms.py`
 a given game, which is how you tell a bad card from a bad core. It defaults to
 the 15-game core's audit (CPU swept to 0xE000, sound ROM in SDRAM so E4 reads
 0000); pass `--cpu64 --snd` to compare against the older 9/12-game cores.
+`tools/ckstore.py --card <device-or-image>` reads a card on any PC (read-only)
+and prints a CRC32 for EVERY region of every game, including the two the
+beacon cannot see - MCR3Scroll's `chr` (text layer) and `csd` (Cheap Squeak
+Deluxe program). It flags `dir=BAD` (card no longer matches what was written)
+and `DIFF` (differs from this checkout's zips). Bad `csd`/`chr` = Spy Hunter's
+"sound board interface error" plus a garbage text layer.
 
 ## Docs map
 
