@@ -168,6 +168,17 @@ opens it, Start 1 moves down, Start 2 moves up, the J4-5 button loads, and
 Service exits. All harness inputs are masked to idle while it is open.
 SW2 positions 2–8 are unassigned.
 
+**Spy Hunter cabinets: J4-5 is the gear shifter, and it is a LATCHED lever,
+not a button.** It therefore acts as the OSD's load button, and while it sits
+in the position that reads "pressed", the USB pad's A cannot load either: the
+OSD loads only on a rising edge of A, and the shifter holds A high. To load
+from the OSD in that cabinet, move the shifter into the "pressed" position
+(that move is the load), or leave it in the other position and use the
+pad's A. Found in
+Mitch's Spy Hunter cabinet, 2026-12. (Possible gateware fix, not done: give
+the cabinet's load input its own edge detector, so a held lever stops masking
+the pad.)
+
 With **no shield fitted**, `IN_DATA`'s FPGA pull-up reads all-ones: every
 input idle and cabinet mode off. So the same bitstream remains correct on a
 bare console.

@@ -541,8 +541,13 @@ the 15-game core's audit (CPU swept to 0xE000, sound ROM in SDRAM so E4 reads
 and prints a CRC32 for EVERY region of every game, including the two the
 beacon cannot see - MCR3Scroll's `chr` (text layer) and `csd` (Cheap Squeak
 Deluxe program). It flags `dir=BAD` (card no longer matches what was written)
-and `DIFF` (differs from this checkout's zips). Bad `csd`/`chr` = Spy Hunter's
-"sound board interface error" plus a garbage text layer.
+and `DIFF` (differs from this checkout's zips or, when a zip is absent, from
+the built-in `REF` table of a known-good pack - regenerate `REF` if a ROM spec
+or the pack layout changes). Bad `csd`/`chr` = Spy Hunter's
+"sound board interface error" plus a garbage text layer. Mitch's card
+(2026-12) had dir=ok everywhere but all three MCR3Scroll games' bg1/bg2
+swapped and Spy Hunter's cpu/snd different: built by some older or other pack
+tool, not by any committed version of this one.
 
 ## Docs map
 

@@ -40,14 +40,20 @@ It only READS. Each line shows a CRC32 per region, and:
   dir=ok/BAD  the payload against the CRC make_pack_v2 stored in the
               directory -> "BAD" means the card no longer holds what was
               written to it (a bad write, or a failing card)
-  OK/DIFF     each region against what this checkout's make_pack_v2 builds
-              from roms/*.zip (shown only when the zip is present) -> "DIFF"
-              means the card was made from a different zip or an older tool
-The CRC columns can be compared between two machines by eye, with no zips.
+  DIFF        each region against what this checkout's make_pack_v2 builds
+              from roms/*.zip, or - with no zip on this machine - against the
+              built-in REF table of a known-good pack -> "DIFF" means the card
+              was made from a different zip or an older/other pack tool.
+              Rebuild it from a current checkout.
+ckstore.py also runs copied out on its own (no merge_roms.py beside it):
+--card then checks against REF only.
 """
-import sys
-sys.path.insert(0, 'tools')
-from merge_roms import GAME_SPECS, collect
+import os, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+try:
+    from merge_roms import GAME_SPECS, collect
+except ImportError:          # ckstore.py copied out on its own: --card still
+    GAME_SPECS, collect = {}, None   # works, against the REF table below
 
 def ck(data):
     v = 0
@@ -99,6 +105,31 @@ REGIONS = {
 }
 FAMS = ["mcr1", "mcr2", "mcr3", "mcr3scroll"]
 
+# Region CRC32s of a correct pack: what tools/make_pack_v2.py builds from
+# the standard MAME zips at 3dd120e (mcr_pack_v2.img md5
+# 3e0d5119e10ebdfaa2fae886156cf26a, the card that runs on the bench).
+# CRCs, not ROM data. Used by --card when this machine has no zip.
+# Regenerate if a ROM spec or the pack layout changes.
+REF = {
+    'kick':    {'cpu': 0x508027C1, 'snd': 0x321CD4E9, 'spr': 0x27CFBA5E, 'bg1': 0xB4D120F3, 'bg2': 0xC3BA4893},
+    'solarfox':{'cpu': 0xCC77AC18, 'snd': 0x8B476F4F, 'spr': 0x4D2EF732, 'bg1': 0xBA019A60, 'bg2': 0x7FF0364E},
+    'kickman': {'cpu': 0xE2A10AB1, 'snd': 0x321CD4E9, 'spr': 0x27CFBA5E, 'bg1': 0xB4D120F3, 'bg2': 0xC3BA4893},
+    'shollow': {'cpu': 0x7968508C, 'snd': 0x31EC4161, 'spr': 0x3808EACF, 'bg1': 0x3E2B333C, 'bg2': 0xD1D70CC4},
+    'tron':    {'cpu': 0x4AD0FFFA, 'snd': 0xB5D1A562, 'spr': 0xC2BBB286, 'bg1': 0x1A9ED2F5, 'bg2': 0x3220F974},
+    'wacko':   {'cpu': 0xE1E582AE, 'snd': 0x0B5218FF, 'spr': 0x35E2F0AA, 'bg1': 0x33160EB1, 'bg2': 0xDAF37D7C},
+    'kroozr':  {'cpu': 0xF54ABD1A, 'snd': 0x8A77D2BB, 'spr': 0xC32DB9CE, 'bg1': 0xEDA6ED2D, 'bg2': 0xDDDE894B},
+    'twotiger':{'cpu': 0xB9AC2C23, 'snd': 0x111D4FBA, 'spr': 0x6ACEFDA9, 'bg1': 0x52F69068, 'bg2': 0x758D4F7D},
+    'domino':  {'cpu': 0x55876D23, 'snd': 0xF0BEA00F, 'spr': 0x3E65D2B8, 'bg1': 0x9163007F, 'bg2': 0x28615C56},
+    'tapper':  {'cpu': 0x1F4BC680, 'snd': 0x66633D68, 'bg1': 0x394AB576, 'bg2': 0x2A30238C, 'spr': 0x0CFE7F6F},
+    'timber':  {'cpu': 0x136B6200, 'snd': 0x67FC998F, 'bg1': 0x2AE352C4, 'bg2': 0xB1CB2651, 'spr': 0xFC9AB23C},
+    'dotron':  {'cpu': 0xFA0B3AF8, 'snd': 0xC1218762, 'bg1': 0x9724B2C4, 'bg2': 0xC14B4B71, 'spr': 0x254F8B9E},
+    'journey': {'cpu': 0xD30CBEF5, 'snd': 0x4919843C, 'bg1': 0x65DBF8D1, 'bg2': 0xE10BE56B, 'spr': 0xDE5588C3},
+    'crater':  {'cpu': 0xD7E2ADBB, 'snd': 0xA26C0356, 'bg1': 0x63EEA830, 'bg2': 0xF92DE6D1, 'spr': 0xFE69CE43, 'chr': 0x6FE53C8D, 'csd': 0x011FFCA6},
+    'spyhunt': {'cpu': 0x12E8AB8D, 'snd': 0x91EA47F1, 'bg1': 0x84539424, 'bg2': 0x807476BE, 'spr': 0x47EDFF2E, 'chr': 0x936DC87F, 'csd': 0x186218EE},
+    'turbotag':{'cpu': 0x77376CB3, 'snd': 0xAB54D286, 'bg1': 0x520268A5, 'bg2': 0xDEA01BFC, 'spr': 0xF974F803, 'chr': 0xAA0B1471, 'csd': 0x668F82ED},
+    'dotrone': {'cpu': 0x74033F64, 'snd': 0x9270DD07, 'bg1': 0x9724B2C4, 'bg2': 0xC14B4B71, 'spr': 0x254F8B9E, 'snt': 0x3BF4C1E4},
+}
+
 def read_at(f, off, n):
     """Sector-aligned read: Windows raw disks refuse anything else."""
     a = off - off % SECTOR
@@ -143,8 +174,9 @@ def card(path):
             pref = read_at(f, base - SECTOR, 16)
             print("prefs sector: " + ("MCRPREF1 set" if pref[:8] == b"MCRPREF1"
                                        else "empty (boots the default game)"))
-        print("CRC32 per region; OK/DIFF = vs this checkout's roms/*.zip\n")
-        bad = 0
+        print("CRC32 per region; DIFF = vs this checkout's roms/*.zip, or vs the\n"
+              "built-in REF table (a correct pack) when the zip is absent\n")
+        bad = refd = 0
         for i in range(n):
             fam_id, _t, slot, _p, lba, nsec = struct.unpack_from(
                 "<BBBBII", sb, 16 + 16 * i)
@@ -156,7 +188,7 @@ def card(path):
             dir_ok = (zlib.crc32(data) & 0xFFFFFFFF) == dcrc and rlba == lba
             exp = None
             spec = GAME_SPECS.get(game)
-            if make_pack_v2 and spec:
+            if make_pack_v2 and spec and os.path.exists(spec["zip_path"]):
                 r = collect(game, quiet=True)
                 if r:
                     e = make_pack_v2.blob(game, spec, r)
@@ -171,6 +203,11 @@ def card(path):
                     ok = exp[off:off + ln] == data[off:off + ln]
                     mark = "" if ok else " DIFF"
                     bad += not ok
+                elif game in REF and rname in REF[game]:
+                    ok = REF[game][rname] == crc
+                    mark = "" if ok else f" DIFF(ref {REF[game][rname]:08X})"
+                    bad += not ok
+                    refd += 1
                 cols.append(f"{rname}={crc:08X}{mark}")
             size = ""
             if exp is not None and len(exp) != len(data):
@@ -178,10 +215,13 @@ def card(path):
                 bad += 1
             bad += not dir_ok
             print(f"{game:9s} {fam:10s} slot {slot}  dir={'ok' if dir_ok else 'BAD'}"
-                  f"{'' if exp is not None else '  (no zip here)'}{size}")
+                  f"{'' if exp is not None else '  (no zip: vs built-in REF)' if game in REF else '  (no zip, no REF: unchecked)'}{size}")
             print("    " + "  ".join(cols))
-        print("\nALL REGIONS MATCH" if bad == 0 else
-              f"\n{bad} problem(s) - see BAD / DIFF / SIZE above")
+        if bad:
+            print(f"\n{bad} problem(s) - see BAD / DIFF / SIZE above")
+        else:
+            print("\nALL REGIONS MATCH" + (" (some vs the built-in REF table)"
+                                           if refd else ""))
         return bad
 
 if __name__ == "__main__":
